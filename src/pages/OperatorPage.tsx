@@ -787,10 +787,10 @@ export function OperatorPage() {
             <button
               type="button"
               className={`btn btn-sm op-hype ${hypeOn ? 'on' : ''}`}
-              title="Putar sound NBA di layar penonton"
+              title="Putar Song 10'S di layar penonton"
               onClick={toggleHype}
             >
-              {hypeOn ? '■ Stop' : '🔊 NBA'}
+              {hypeOn ? '■ Stop' : "🔊 Song 10'S"}
             </button>
             <button
               type="button"
