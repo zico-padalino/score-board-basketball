@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { TeamLogo } from '../components/TeamLogo'
 import { setCountdownSound, useCountdownSoundEnabled } from '../hooks/useCountdownVoice'
 import { courtLabel, gameId } from '../lib/gameRoom'
+import { useDisplayBuzzer } from '../hooks/useDisplayBuzzer'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { useGameStore } from '../store/gameStore'
 import type { TeamId } from '../types/game'
@@ -73,6 +74,7 @@ export function DisplayPage() {
   const periods = periodsOf(config)
   const PERIODS = regularPeriods(periods)
   const soundOn = useCountdownSoundEnabled()
+  useDisplayBuzzer(soundOn)
 
   const homeScore = teamScore(scoreEvents, 'home')
   const awayScore = teamScore(scoreEvents, 'away')
@@ -191,7 +193,7 @@ export function DisplayPage() {
             void unlockAudio()
             setCountdownSound(!soundOn)
           }}
-          title="Suara hitung mundur 10 detik terakhir"
+          title="Suara hitung mundur 10 detik terakhir dan buzzer"
         >
           Suara<span className="sound-state"> {soundOn ? 'ON' : 'OFF'}</span>
         </button>
