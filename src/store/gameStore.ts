@@ -291,7 +291,8 @@ export const useGameStore = create<Store>()(
           : state.shotClockMs
         const gameExpired = state.clockMs > 0 && clockMs === 0
         const shotExpired = shotOn && state.shotClockMs > 0 && shotClockMs === 0
-        const stop = gameExpired || shotExpired
+        // Shot clock habis hanya membunyikan buzzer; jam pertandingan tetap jalan.
+        const stop = gameExpired
         set({
           clockMs,
           shotClockMs,
