@@ -12,10 +12,18 @@ import {
   seedsFromGroups,
   standingsByGroup,
 } from '../lib/tournament'
-import { deleteStageMatches, insertMatches, updateMatch } from '../lib/tournamentApi'
+import {
+  deleteMatch,
+  deleteStageMatches,
+  editMatchScore,
+  insertMatches,
+  updateMatch,
+} from '../lib/tournamentApi'
+import { flushGameSave } from '../hooks/useScoreboardSync'
 import { useGameStore } from '../store/gameStore'
 import type { Match } from '../types/tournament'
 import { FORMAT_LABELS } from '../types/tournament'
+import type { BracketMatchEdit } from './tournament/BracketMatchEditor'
 import { BracketTab } from './tournament/BracketTab'
 import { ScheduleTab } from './tournament/ScheduleTab'
 import { StandingsTab } from './tournament/StandingsTab'
@@ -219,11 +227,62 @@ export function TournamentPage() {
     }
   }
 
-  const updateBracketTeams = async (match: Match, homeId: string, awayId: string) => {
-    if (!homeId || !awayId || homeId === awayId) {
-      throw new Error('Pilih dua tim yang berbeda.')
+  const saveBracketMatch = async (match: Match, edit: BracketMatchEdit) => {
+    const teamsChanged =
+      edit.homeId !== match.home_team_id || edit.awayId !== match.away_team_id
+    if (
+      teamsChanged &&
+      match.status !== 'scheduled' &&
+      !window.confirm('Laga ini sudah dimulai/selesai. Tetap ganti timnya?')
+    ) {
+      return
     }
-    await updateMatch(match.id, { home_team_id: homeId, away_team_id: awayId })
+
+    await updateMatch(match.id, {
+      scheduled_at: edit.scheduledAt,
+      venue: edit.venue,
+      home_team_id: edit.homeId,
+      away_team_id: edit.awayId,
+    })
+    if (edit.roundLabel !== match.round_label) {
+      const sameRound = matches.filter((m) => m.stage === 'knockout' && m.round === match.round)
+      await Promise.all(sameRound.map((m) => updateMatch(m.id, { round_label: edit.roundLabel })))
+    }
+
+    const updated: Match = { ...match, home_team_id: edit.homeId, away_team_id: edit.awayId }
+    const scoreChanged =
+      edit.homeScore !== null &&
+      edit.awayScore !== null &&
+      (edit.homeScore !== match.home_score || edit.awayScore !== match.away_score)
+    if (scoreChanged) {
+      const store = useGameStore.getState()
+      if (store.match?.id === match.id && store.status !== 'finished') {
+        store.setTeamScore('home', edit.homeScore!)
+        store.setTeamScore('away', edit.awayScore!)
+        flushGameSave()
+      } else {
+        await editMatchScore(updated, edit.homeScore!, edit.awayScore!)
+      }
+    } else if (teamsChanged && match.status === 'finished' && match.next_match_id && match.next_slot) {
+      const winner = matchWinner(updated)
+      if (winner) await updateMatch(match.next_match_id, { [`${match.next_slot}_team_id`]: winner })
+    }
+    await reload()
+  }
+
+  const deleteBracketMatch = async (match: Match) => {
+    const home = match.home_team_id ? teamById.get(match.home_team_id)?.name : null
+    const away = match.away_team_id ? teamById.get(match.away_team_id)?.name : null
+    const warn = match.status === 'scheduled' ? '' : '\nSkor dan statistik laga ini ikut terhapus.'
+    if (
+      !window.confirm(
+        `Hapus laga ${home ?? 'TBD'} vs ${away ?? 'TBD'} (${match.round_label})?${warn}`,
+      )
+    ) {
+      return
+    }
+    await deleteMatch(match.id)
+    if (useGameStore.getState().match?.id === match.id) useGameStore.setState({ match: null })
     await reload()
   }
 
@@ -288,7 +347,8 @@ export function TournamentPage() {
           format={tournament.format}
           teams={teams}
           onMoveMatch={moveBracketMatch}
-          onUpdateTeams={updateBracketTeams}
+          onSaveMatch={saveBracketMatch}
+          onDeleteMatch={deleteBracketMatch}
         />
       )}
       {tab === 'tim' && (

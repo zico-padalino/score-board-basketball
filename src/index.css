@@ -4214,8 +4214,16 @@ button {
   font-weight: 700;
 }
 
-.bk-editor-fields select {
+.bk-editor-fields select,
+.bk-editor-fields input {
   width: 100%;
+  min-width: 0;
+}
+
+.bk-editor-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
 }
 
 .bk-when {
