@@ -27,6 +27,7 @@ export async function unlockAudio() {
   }
   const audio = getCtx()
   if (!audio) return
+  loadBuzzer(audio)
   if (audio.state === 'suspended') {
     try {
       await audio.resume()
@@ -124,11 +125,48 @@ function tone(
   osc.stop(t0 + duration + 0.02)
 }
 
-/** Shot clock violation — short sharp buzz */
+const BUZZER_URL = '/sounds/buzzer.mp3'
+let buzzerBuffer: AudioBuffer | null = null
+let buzzerLoading: Promise<void> | null = null
+
+function loadBuzzer(audio: AudioContext) {
+  if (buzzerBuffer || buzzerLoading) return
+  buzzerLoading = fetch(BUZZER_URL)
+    .then((res) => res.arrayBuffer())
+    .then((data) => audio.decodeAudioData(data))
+    .then((buffer) => {
+      buzzerBuffer = buffer
+    })
+    .catch(() => {
+      buzzerLoading = null
+    })
+}
+
+/** Putar file buzzer; false bila belum termuat supaya pemanggil bisa pakai nada cadangan. */
+function playBuzzerSample(audio: AudioContext): boolean {
+  loadBuzzer(audio)
+  if (!buzzerBuffer) return false
+  const src = audio.createBufferSource()
+  src.buffer = buzzerBuffer
+  src.connect(audio.destination)
+  src.start()
+  return true
+}
+
+if (typeof window !== 'undefined') {
+  const audio = getCtx()
+  if (audio) loadBuzzer(audio)
+}
+
+/** Shot clock violation */
 export function playShotClockBuzzer(relay = true) {
   const audio = getCtx()
   if (!audio) return
   void audio.resume()
+  if (playBuzzerSample(audio)) {
+    if (relay) broadcast('shot')
+    return
+  }
   tone(audio, { frequency: 880, duration: 0.18, type: 'square', gain: 0.2 })
   tone(audio, {
     frequency: 660,
@@ -147,11 +185,15 @@ export function playShotClockBuzzer(relay = true) {
   if (relay) broadcast('shot')
 }
 
-/** Period / game clock end — longer horn */
+/** Period / game clock end */
 export function playPeriodBuzzer(relay = true) {
   const audio = getCtx()
   if (!audio) return
   void audio.resume()
+  if (playBuzzerSample(audio)) {
+    if (relay) broadcast('period')
+    return
+  }
   tone(audio, { frequency: 220, duration: 0.55, type: 'sawtooth', gain: 0.28 })
   tone(audio, {
     frequency: 180,
