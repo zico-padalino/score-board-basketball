@@ -5,6 +5,7 @@ import type { GameState } from '../types/game'
 import { supabase } from '../lib/supabase'
 import { gameId } from '../lib/gameRoom'
 import { saveMatchProgress } from '../lib/tournamentApi'
+import { playHype, preloadHype, stopHype } from '../utils/buzzer'
 
 const CHANNEL = 'halcion-state-v2'
 const TABLE = 'games'
@@ -24,6 +25,7 @@ type SyncKey = Pick<
   | 'events'
   | 'config'
   | 'match'
+  | 'clockEditedAt'
 >
 
 type ClockPayload = Pick<GameState, 'clockMs' | 'shotClockMs'>
@@ -33,9 +35,12 @@ type ClockPayload = Pick<GameState, 'clockMs' | 'shotClockMs'>
  * `clock` = hanya angka jam; sengaja tanpa `clockRunning` supaya pesan jam
  * yang terlambat dari perangkat lain tidak menjalankan ulang jam yang di-pause.
  */
+type SoundCue = 'play' | 'stop'
+
 type SyncMessage =
   | { kind: 'full'; data: GameState & { sentAt?: number } }
   | { kind: 'clock'; data: ClockPayload & { sentAt?: number } }
+  | { kind: 'sound'; data: { cue: SoundCue } }
 
 function keyOf(state: GameState): SyncKey {
   return {
@@ -49,6 +54,7 @@ function keyOf(state: GameState): SyncKey {
     events: state.events,
     config: state.config,
     match: state.match,
+    clockEditedAt: state.clockEditedAt,
   }
 }
 
@@ -76,6 +82,7 @@ export function snapshot(state: GameState): GameState {
     events: state.events,
     playerStats: state.playerStats,
     createdAt: state.createdAt,
+    clockEditedAt: state.clockEditedAt,
   }
 }
 
@@ -130,6 +137,16 @@ function listenRemote(channel: RealtimeChannel, onMessage: (msg: SyncMessage) =>
     .on('broadcast', { event: 'clock' }, ({ payload }) =>
       onMessage({ kind: 'clock', data: payload as ClockPayload & { sentAt?: number } }),
     )
+    .on('broadcast', { event: 'sound' }, ({ payload }) =>
+      onMessage({ kind: 'sound', data: payload as { cue: SoundCue } }),
+    )
+}
+
+let sendCue: ((cue: SoundCue) => void) | null = null
+
+/** Putar / hentikan sound NBA di layar penonton. */
+export function sendSoundCue(cue: SoundCue) {
+  sendCue?.(cue)
 }
 
 /** State terakhir dari database; jam yang berjalan dikoreksi sesuai umur data. */
@@ -193,8 +210,14 @@ export function useScoreboardSync(mode: 'broadcast' | 'receive') {
 function receive(bc: BroadcastChannel | null, channel?: RealtimeChannel) {
   let gotLive = false
   const apply = (msg: SyncMessage | undefined) => {
+    if (msg?.kind === 'sound') {
+      if (msg.data?.cue === 'play') void playHype()
+      else if (msg.data?.cue === 'stop') stopHype()
+      return
+    }
     if (applyMessage(msg)) gotLive = true
   }
+  preloadHype()
 
   if (bc) bc.onmessage = (ev: MessageEvent<SyncMessage>) => apply(ev.data)
 
@@ -338,12 +361,21 @@ function broadcast(bc: BroadcastChannel | null, channel?: RealtimeChannel) {
     })
   }
 
+  const cue = (c: SoundCue) => {
+    bc?.postMessage({ kind: 'sound', data: { cue: c } } satisfies SyncMessage)
+    if (channel && ready) {
+      void channel.send({ type: 'broadcast', event: 'sound', payload: { cue: c } })
+    }
+  }
+  sendCue = cue
+
   const onHide = () => save()
   window.addEventListener('pagehide', onHide)
 
   return () => {
     disposed = true
     if (flushPending === save) flushPending = null
+    if (sendCue === cue) sendCue = null
     unsub()
     window.removeEventListener('pagehide', onHide)
     window.clearTimeout(clockTimer)

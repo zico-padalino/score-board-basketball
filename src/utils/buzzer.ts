@@ -158,6 +158,68 @@ if (typeof window !== 'undefined') {
   if (audio) loadBuzzer(audio)
 }
 
+const HYPE_URL = '/sounds/nba.mp3'
+let hypeBuffer: Promise<AudioBuffer> | null = null
+let hypeSource: AudioBufferSourceNode | null = null
+const hypeListeners = new Set<() => void>()
+
+export function isHypePlaying() {
+  return hypeSource !== null
+}
+
+export function subscribeHype(cb: () => void) {
+  hypeListeners.add(cb)
+  return () => {
+    hypeListeners.delete(cb)
+  }
+}
+
+function setHypeSource(src: AudioBufferSourceNode | null) {
+  hypeSource = src
+  hypeListeners.forEach((l) => l())
+}
+
+export function preloadHype() {
+  const audio = getCtx()
+  if (!audio || hypeBuffer) return
+  hypeBuffer = fetch(HYPE_URL)
+    .then((res) => res.arrayBuffer())
+    .then((data) => audio.decodeAudioData(data))
+  hypeBuffer.catch(() => {
+    hypeBuffer = null
+  })
+}
+
+/** Putar sound NBA dari awal (menghentikan yang sedang berbunyi). */
+export async function playHype() {
+  const audio = getCtx()
+  if (!audio) return
+  void audio.resume()
+  preloadHype()
+  const buffer = await hypeBuffer
+  if (!buffer) return
+  stopHype()
+  const src = audio.createBufferSource()
+  src.buffer = buffer
+  src.connect(audio.destination)
+  src.onended = () => {
+    if (hypeSource === src) setHypeSource(null)
+  }
+  src.start()
+  setHypeSource(src)
+}
+
+export function stopHype() {
+  const src = hypeSource
+  if (!src) return
+  setHypeSource(null)
+  try {
+    src.stop()
+  } catch {
+    /* sudah berhenti */
+  }
+}
+
 /** Shot clock violation */
 export function playShotClockBuzzer(relay = true) {
   const audio = getCtx()

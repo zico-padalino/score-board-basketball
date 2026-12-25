@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { TeamLogo } from '../components/TeamLogo'
 import { setCountdownSound, useCountdownSoundEnabled } from '../hooks/useCountdownVoice'
-import { snapshot } from '../hooks/useScoreboardSync'
+import { sendSoundCue, snapshot } from '../hooks/useScoreboardSync'
 import { unlockAudio } from '../utils/buzzer'
 import { courtLabel, gameId } from '../lib/gameRoom'
 import { finalizeMatch } from '../lib/tournamentApi'
@@ -19,6 +19,9 @@ import {
 import { teamFoulsInPeriod, teamScore } from '../utils/stats'
 
 type Toast = { id: number; text: string; tone: 'ok' | 'warn' | 'err' }
+
+/** Durasi public/sounds/nba.mp3. */
+const HYPE_MS = 13_300
 
 export function OperatorPage() {
   const state = useGameStore()
@@ -97,6 +100,20 @@ export function OperatorPage() {
 
   const [savingResult, setSavingResult] = useState(false)
   const [adjustOpen, setAdjustOpen] = useState(false)
+  const [hypeOn, setHypeOn] = useState(false)
+  const hypeTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(hypeTimer.current), [])
+  const toggleHype = () => {
+    window.clearTimeout(hypeTimer.current)
+    if (hypeOn) {
+      sendSoundCue('stop')
+      setHypeOn(false)
+      return
+    }
+    sendSoundCue('play')
+    setHypeOn(true)
+    hypeTimer.current = window.setTimeout(() => setHypeOn(false), HYPE_MS)
+  }
   const [scorePicker, setScorePicker] = useState<{
     teamId: TeamId
     points: 1 | 2 | 3 | -1
@@ -767,6 +784,14 @@ export function OperatorPage() {
                 </button>
               </>
             )}
+            <button
+              type="button"
+              className={`btn btn-sm op-hype ${hypeOn ? 'on' : ''}`}
+              title="Putar sound NBA di layar penonton"
+              onClick={toggleHype}
+            >
+              {hypeOn ? '■ Stop' : '🔊 NBA'}
+            </button>
             <button
               type="button"
               className={`btn btn-sm btn-ghost op-adjust-toggle ${adjustOpen ? 'open' : ''}`}

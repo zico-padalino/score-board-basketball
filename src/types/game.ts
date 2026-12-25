@@ -122,6 +122,8 @@ export interface GameState {
   events: GameEvent[]
   playerStats: Record<string, PlayerStats>
   createdAt: number
+  /** Waktu jam/shot clock terakhir diubah manual; dikirim sebagai state penuh ke semua perangkat. */
+  clockEditedAt?: number
 }
 
 export const DEFAULT_CONFIG: GameConfig = {

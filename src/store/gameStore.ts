@@ -302,10 +302,10 @@ export const useGameStore = create<Store>()(
         return { gameExpired, shotExpired }
       },
 
-      setClockMs: (ms) => set({ clockMs: Math.max(0, ms) }),
-      setShotClockMs: (ms) => set({ shotClockMs: Math.max(0, ms) }),
+      setClockMs: (ms) => set({ clockMs: Math.max(0, ms), clockEditedAt: Date.now() }),
+      setShotClockMs: (ms) => set({ shotClockMs: Math.max(0, ms), clockEditedAt: Date.now() }),
       resetShotClock: (ms) =>
-        set({ shotClockMs: ms ?? get().config.shotClockMs }),
+        set({ shotClockMs: ms ?? get().config.shotClockMs, clockEditedAt: Date.now() }),
       setPossession: (team) => set({ possession: team }),
 
       setShotClockEnabled: (enabled) => {
