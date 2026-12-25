@@ -5,6 +5,7 @@ import { setCountdownSound, useCountdownSoundEnabled } from '../hooks/useCountdo
 import { sendSoundCue, snapshot } from '../hooks/useScoreboardSync'
 import { unlockAudio } from '../utils/buzzer'
 import { courtLabel, gameId } from '../lib/gameRoom'
+import { SONGS, songById } from '../lib/songs'
 import { finalizeMatch } from '../lib/tournamentApi'
 import { useGameStore } from '../store/gameStore'
 import type { Player, TeamId } from '../types/game'
@@ -19,9 +20,6 @@ import {
 import { teamFoulsInPeriod, teamScore } from '../utils/stats'
 
 type Toast = { id: number; text: string; tone: 'ok' | 'warn' | 'err' }
-
-/** Durasi public/sounds/nba.mp3. */
-const HYPE_MS = 13_300
 
 export function OperatorPage() {
   const state = useGameStore()
@@ -100,19 +98,20 @@ export function OperatorPage() {
 
   const [savingResult, setSavingResult] = useState(false)
   const [adjustOpen, setAdjustOpen] = useState(false)
-  const [hypeOn, setHypeOn] = useState(false)
-  const hypeTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(hypeTimer.current), [])
-  const toggleHype = () => {
-    window.clearTimeout(hypeTimer.current)
-    if (hypeOn) {
-      sendSoundCue('stop')
-      setHypeOn(false)
-      return
-    }
-    sendSoundCue('play')
-    setHypeOn(true)
-    hypeTimer.current = window.setTimeout(() => setHypeOn(false), HYPE_MS)
+  const [songId, setSongId] = useState(SONGS[0].id)
+  const [playingSong, setPlayingSong] = useState<string | null>(null)
+  const songTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(songTimer.current), [])
+  const playSongOnDisplay = (id: string) => {
+    window.clearTimeout(songTimer.current)
+    sendSoundCue('play', id)
+    setPlayingSong(id)
+    songTimer.current = window.setTimeout(() => setPlayingSong(null), songById(id).durationMs)
+  }
+  const stopSongOnDisplay = () => {
+    window.clearTimeout(songTimer.current)
+    sendSoundCue('stop')
+    setPlayingSong(null)
   }
   const [scorePicker, setScorePicker] = useState<{
     teamId: TeamId
@@ -784,14 +783,30 @@ export function OperatorPage() {
                 </button>
               </>
             )}
-            <button
-              type="button"
-              className={`btn btn-sm op-hype ${hypeOn ? 'on' : ''}`}
-              title="Putar Song 10'S di layar penonton"
-              onClick={toggleHype}
-            >
-              {hypeOn ? '■ Stop' : "🔊 Song 10'S"}
-            </button>
+            <div className="op-song">
+              <select
+                value={songId}
+                title="Pilih lagu untuk layar penonton"
+                onChange={(e) => {
+                  setSongId(e.target.value)
+                  if (playingSong) playSongOnDisplay(e.target.value)
+                }}
+              >
+                {SONGS.map((song) => (
+                  <option key={song.id} value={song.id}>
+                    {song.label} · {song.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={`btn btn-sm op-hype ${playingSong ? 'on' : ''}`}
+                title="Putar / hentikan lagu di layar penonton"
+                onClick={() => (playingSong ? stopSongOnDisplay() : playSongOnDisplay(songId))}
+              >
+                {playingSong ? '■ Stop' : '🔊 Play'}
+              </button>
+            </div>
             <button
               type="button"
               className={`btn btn-sm btn-ghost op-adjust-toggle ${adjustOpen ? 'open' : ''}`}

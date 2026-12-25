@@ -5,7 +5,8 @@ import type { GameState } from '../types/game'
 import { supabase } from '../lib/supabase'
 import { gameId } from '../lib/gameRoom'
 import { saveMatchProgress } from '../lib/tournamentApi'
-import { playHype, preloadHype, stopHype } from '../utils/buzzer'
+import { songById } from '../lib/songs'
+import { playSong, stopSong } from '../utils/buzzer'
 
 const CHANNEL = 'halcion-state-v2'
 const TABLE = 'games'
@@ -40,7 +41,9 @@ type SoundCue = 'play' | 'stop'
 type SyncMessage =
   | { kind: 'full'; data: GameState & { sentAt?: number } }
   | { kind: 'clock'; data: ClockPayload & { sentAt?: number } }
-  | { kind: 'sound'; data: { cue: SoundCue } }
+  | { kind: 'sound'; data: SoundMessage }
+
+type SoundMessage = { cue: SoundCue; song?: string }
 
 function keyOf(state: GameState): SyncKey {
   return {
@@ -138,15 +141,15 @@ function listenRemote(channel: RealtimeChannel, onMessage: (msg: SyncMessage) =>
       onMessage({ kind: 'clock', data: payload as ClockPayload & { sentAt?: number } }),
     )
     .on('broadcast', { event: 'sound' }, ({ payload }) =>
-      onMessage({ kind: 'sound', data: payload as { cue: SoundCue } }),
+      onMessage({ kind: 'sound', data: payload as SoundMessage }),
     )
 }
 
-let sendCue: ((cue: SoundCue) => void) | null = null
+let sendCue: ((msg: SoundMessage) => void) | null = null
 
-/** Putar / hentikan sound NBA di layar penonton. */
-export function sendSoundCue(cue: SoundCue) {
-  sendCue?.(cue)
+/** Putar / hentikan lagu di layar penonton. */
+export function sendSoundCue(cue: SoundCue, song?: string) {
+  sendCue?.({ cue, song })
 }
 
 /** State terakhir dari database; jam yang berjalan dikoreksi sesuai umur data. */
@@ -211,13 +214,12 @@ function receive(bc: BroadcastChannel | null, channel?: RealtimeChannel) {
   let gotLive = false
   const apply = (msg: SyncMessage | undefined) => {
     if (msg?.kind === 'sound') {
-      if (msg.data?.cue === 'play') void playHype()
-      else if (msg.data?.cue === 'stop') stopHype()
+      if (msg.data?.cue === 'play') playSong(songById(msg.data.song).url)
+      else if (msg.data?.cue === 'stop') stopSong()
       return
     }
     if (applyMessage(msg)) gotLive = true
   }
-  preloadHype()
 
   if (bc) bc.onmessage = (ev: MessageEvent<SyncMessage>) => apply(ev.data)
 
@@ -361,10 +363,10 @@ function broadcast(bc: BroadcastChannel | null, channel?: RealtimeChannel) {
     })
   }
 
-  const cue = (c: SoundCue) => {
-    bc?.postMessage({ kind: 'sound', data: { cue: c } } satisfies SyncMessage)
+  const cue = (data: SoundMessage) => {
+    bc?.postMessage({ kind: 'sound', data } satisfies SyncMessage)
     if (channel && ready) {
-      void channel.send({ type: 'broadcast', event: 'sound', payload: { cue: c } })
+      void channel.send({ type: 'broadcast', event: 'sound', payload: data })
     }
   }
   sendCue = cue

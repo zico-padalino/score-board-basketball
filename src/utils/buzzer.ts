@@ -25,6 +25,7 @@ export async function unlockAudio() {
     window.speechSynthesis.speak(warmup)
     speechUnlocked = true
   }
+  primeSong()
   const audio = getCtx()
   if (!audio) return
   loadBuzzer(audio)
@@ -158,66 +159,52 @@ if (typeof window !== 'undefined') {
   if (audio) loadBuzzer(audio)
 }
 
-const HYPE_URL = '/sounds/nba.mp3'
-let hypeBuffer: Promise<AudioBuffer> | null = null
-let hypeSource: AudioBufferSourceNode | null = null
-const hypeListeners = new Set<() => void>()
+let songEl: HTMLAudioElement | null = null
+let songPrimed = false
 
-export function isHypePlaying() {
-  return hypeSource !== null
-}
-
-export function subscribeHype(cb: () => void) {
-  hypeListeners.add(cb)
-  return () => {
-    hypeListeners.delete(cb)
+/** Satu elemen audio dipakai ulang; lagu panjang di-stream, tidak di-decode ke memori. */
+function getSongEl() {
+  if (!songEl && typeof Audio !== 'undefined') {
+    songEl = new Audio()
+    songEl.preload = 'auto'
   }
+  return songEl
 }
 
-function setHypeSource(src: AudioBufferSourceNode | null) {
-  hypeSource = src
-  hypeListeners.forEach((l) => l())
+/** iOS hanya mengizinkan elemen audio yang pernah diputar dari gesture pengguna. */
+function primeSong() {
+  const el = getSongEl()
+  if (!el || songPrimed || !el.paused) return
+  songPrimed = true
+  el.muted = true
+  el.src = BUZZER_URL
+  el.play()
+    .then(() => {
+      el.pause()
+      el.muted = false
+    })
+    .catch(() => {
+      el.muted = false
+      songPrimed = false
+    })
 }
 
-export function preloadHype() {
-  const audio = getCtx()
-  if (!audio || hypeBuffer) return
-  hypeBuffer = fetch(HYPE_URL)
-    .then((res) => res.arrayBuffer())
-    .then((data) => audio.decodeAudioData(data))
-  hypeBuffer.catch(() => {
-    hypeBuffer = null
-  })
+export function playSong(url: string) {
+  const el = getSongEl()
+  if (!el) return
+  el.pause()
+  el.muted = false
+  el.src = url
+  el.currentTime = 0
+  void el.play().catch((e: Error) => console.warn('Lagu tidak bisa diputar:', e.message))
 }
 
-/** Putar sound NBA dari awal (menghentikan yang sedang berbunyi). */
-export async function playHype() {
-  const audio = getCtx()
-  if (!audio) return
-  void audio.resume()
-  preloadHype()
-  const buffer = await hypeBuffer
-  if (!buffer) return
-  stopHype()
-  const src = audio.createBufferSource()
-  src.buffer = buffer
-  src.connect(audio.destination)
-  src.onended = () => {
-    if (hypeSource === src) setHypeSource(null)
-  }
-  src.start()
-  setHypeSource(src)
-}
-
-export function stopHype() {
-  const src = hypeSource
-  if (!src) return
-  setHypeSource(null)
-  try {
-    src.stop()
-  } catch {
-    /* sudah berhenti */
-  }
+export function stopSong() {
+  const el = getSongEl()
+  if (!el) return
+  el.pause()
+  el.removeAttribute('src')
+  el.load()
 }
 
 /** Shot clock violation */
