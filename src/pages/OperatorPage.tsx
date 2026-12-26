@@ -210,6 +210,13 @@ export function OperatorPage() {
         showToast('Shot clock 12')
         return
       }
+      if ((e.key === 'p' || e.key === 'P') && shotOn) {
+        e.preventDefault()
+        const paused = s.shotClockRunning === false
+        s.toggleShotClock()
+        showToast(paused ? 'Shot clock jalan' : 'Shot clock di-pause', paused ? 'ok' : 'warn')
+        return
+      }
       if (e.key === 'z' || e.key === 'Z') {
         s.undoLastScore()
         showToast('Undo skor', 'warn')
@@ -797,7 +804,7 @@ export function OperatorPage() {
               <button
                 type="button"
                 className={`btn btn-sm op-shot-pause ${shotPaused ? 'on' : ''}`}
-                title="Pause / lanjutkan shot clock tanpa menghentikan waktu pertandingan"
+                title="Pause / lanjutkan shot clock · tombol P"
                 onClick={() => {
                   state.toggleShotClock()
                   showToast(shotPaused ? 'Shot clock jalan' : 'Shot clock di-pause', shotPaused ? 'ok' : 'warn')
@@ -1470,7 +1477,7 @@ export function OperatorPage() {
               Shortcut: <kbd>Space</kbd> pause/play · <kbd>1</kbd>
               <kbd>2</kbd>
               <kbd>3</kbd> skor · <kbd>F</kbd> foul · <kbd>4</kbd>/<kbd>5</kbd>/<kbd>6</kbd>{' '}
-              shot 24/14/12 · <kbd>Z</kbd> undo
+              shot 24/14/12 · <kbd>P</kbd> pause shot · <kbd>Z</kbd> undo
             </p>
           </section>
 
