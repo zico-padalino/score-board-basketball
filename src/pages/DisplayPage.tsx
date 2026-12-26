@@ -22,6 +22,7 @@ function DisplayClock() {
   const shotClockMs = useGameStore((s) => s.shotClockMs)
   const clockRunning = useGameStore((s) => s.clockRunning)
   const shotClockEnabled = useGameStore((s) => s.config.shotClockEnabled)
+  const shotPaused = useGameStore((s) => s.shotClockRunning === false)
   const shotClockLimit = useGameStore((s) => s.config.shotClockMs)
   const shotLow = shotClockMs <= 5000
   const shotPct = Math.min(100, (shotClockMs / shotClockLimit) * 100)
@@ -41,7 +42,7 @@ function DisplayClock() {
       </div>
 
       {shotClockEnabled !== false && (
-        <div className={`shot-module ${shotLow ? 'low' : ''}`}>
+        <div className={`shot-module ${shotLow ? 'low' : ''} ${shotPaused ? 'paused' : ''}`}>
           <div
             className="shot-ring"
             style={{
@@ -51,7 +52,7 @@ function DisplayClock() {
             }}
           >
             <div className="shot-core">
-              <small>SHOT</small>
+              <small>{shotPaused ? 'PAUSE' : 'SHOT'}</small>
               <strong>{formatShotClock(shotClockMs)}</strong>
             </div>
           </div>

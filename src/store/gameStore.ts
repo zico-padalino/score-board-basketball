@@ -61,6 +61,7 @@ function createInitialState(partial?: Partial<GameState>): GameState {
     clockMs: DEFAULT_CONFIG.periodLengthMs,
     shotClockMs: DEFAULT_CONFIG.shotClockMs,
     clockRunning: false,
+    shotClockRunning: true,
     possession: 'home',
     scoreEvents: [],
     events: [],
@@ -89,6 +90,7 @@ interface GameActions {
   startGame: () => void
   toggleClock: () => void
   pauseClock: () => void
+  toggleShotClock: () => void
   tick: (deltaMs: number) => { gameExpired: boolean; shotExpired: boolean }
   setClockMs: (ms: number) => void
   setShotClockMs: (ms: number) => void
@@ -197,6 +199,7 @@ export const useGameStore = create<Store>()(
           clockMs: s.config.periodLengthMs,
           shotClockMs: s.config.shotClockMs,
           clockRunning: false,
+          shotClockRunning: true,
           possession: 'home',
           home: { ...s.home, timeoutsUsed: 0, periodFouls: {} },
           away: { ...s.away, timeoutsUsed: 0, periodFouls: {} },
@@ -239,6 +242,7 @@ export const useGameStore = create<Store>()(
           clockMs: config.periodLengthMs,
           shotClockMs: config.shotClockMs,
           clockRunning: false,
+          shotClockRunning: true,
           possession: 'home',
           scoreEvents: [],
           events: [],
@@ -279,18 +283,26 @@ export const useGameStore = create<Store>()(
 
       pauseClock: () => set({ clockRunning: false, status: 'paused' }),
 
+      toggleShotClock: () => {
+        const { status, config, shotClockRunning } = get()
+        if (status === 'setup' || status === 'finished') return
+        if (config.shotClockEnabled === false) return
+        set({ shotClockRunning: shotClockRunning === false })
+      },
+
       tick: (deltaMs) => {
         const state = get()
         if (!state.clockRunning) {
           return { gameExpired: false, shotExpired: false }
         }
         const shotOn = state.config.shotClockEnabled !== false
+        const shotRunning = shotOn && state.shotClockRunning !== false
         const clockMs = Math.max(0, state.clockMs - deltaMs)
-        const shotClockMs = shotOn
+        const shotClockMs = shotRunning
           ? Math.max(0, state.shotClockMs - deltaMs)
           : state.shotClockMs
         const gameExpired = state.clockMs > 0 && clockMs === 0
-        const shotExpired = shotOn && state.shotClockMs > 0 && shotClockMs === 0
+        const shotExpired = shotRunning && state.shotClockMs > 0 && shotClockMs === 0
         // Shot clock habis hanya membunyikan buzzer; jam pertandingan tetap jalan.
         const stop = gameExpired
         set({
@@ -303,9 +315,14 @@ export const useGameStore = create<Store>()(
       },
 
       setClockMs: (ms) => set({ clockMs: Math.max(0, ms), clockEditedAt: Date.now() }),
-      setShotClockMs: (ms) => set({ shotClockMs: Math.max(0, ms), clockEditedAt: Date.now() }),
+      setShotClockMs: (ms) =>
+        set({ shotClockMs: Math.max(0, ms), shotClockRunning: true, clockEditedAt: Date.now() }),
       resetShotClock: (ms) =>
-        set({ shotClockMs: ms ?? get().config.shotClockMs, clockEditedAt: Date.now() }),
+        set({
+          shotClockMs: ms ?? get().config.shotClockMs,
+          shotClockRunning: true,
+          clockEditedAt: Date.now(),
+        }),
       setPossession: (team) => set({ possession: team }),
 
       setShotClockEnabled: (enabled) => {
@@ -313,6 +330,7 @@ export const useGameStore = create<Store>()(
         set({
           config: { ...config, shotClockEnabled: enabled },
           shotClockMs: config.shotClockMs,
+          shotClockRunning: true,
         })
       },
 
@@ -326,6 +344,7 @@ export const useGameStore = create<Store>()(
           clockMs: length,
           shotClockMs: state.config.shotClockMs,
           clockRunning: false,
+          shotClockRunning: true,
           status: 'paused',
           home: { ...state.home },
           away: { ...state.away },
@@ -363,6 +382,7 @@ export const useGameStore = create<Store>()(
           period: prev,
           clockMs: length,
           clockRunning: false,
+          shotClockRunning: true,
           status: 'paused',
         })
       },

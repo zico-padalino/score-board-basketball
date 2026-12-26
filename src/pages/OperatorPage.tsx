@@ -45,6 +45,7 @@ export function OperatorPage() {
   const homeFouls = teamFoulsInPeriod(state, 'home', state.period)
   const awayFouls = teamFoulsInPeriod(state, 'away', state.period)
   const shotOn = state.config.shotClockEnabled !== false
+  const shotPaused = shotOn && state.shotClockRunning === false
   const shotLow = state.shotClockMs <= 5000
   const clockLow = state.clockMs <= 10000
 
@@ -732,8 +733,8 @@ export function OperatorPage() {
               {formatClock(state.clockMs)}
             </button>
             {shotOn && (
-              <div className={`op-shot ${shotLow ? 'low' : ''}`}>
-                <span>SHOT</span>
+              <div className={`op-shot ${shotLow ? 'low' : ''} ${shotPaused ? 'paused' : ''}`}>
+                <span>{shotPaused ? 'PAUSE' : 'SHOT'}</span>
                 <strong>{formatShotClock(state.shotClockMs)}</strong>
               </div>
             )}
@@ -780,6 +781,17 @@ export function OperatorPage() {
                   }}
                 >
                   14
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm op-shot-pause ${shotPaused ? 'on' : ''}`}
+                  title="Pause / lanjutkan shot clock tanpa menghentikan jam pertandingan"
+                  onClick={() => {
+                    state.toggleShotClock()
+                    showToast(shotPaused ? 'Shot clock jalan' : 'Shot clock di-pause', shotPaused ? 'ok' : 'warn')
+                  }}
+                >
+                  {shotPaused ? 'Lanjut shot' : 'Pause shot'}
                 </button>
               </>
             )}

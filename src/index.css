@@ -661,6 +661,25 @@ button {
   animation: pulse-low 0.8s ease infinite;
 }
 
+.op-shot.paused {
+  box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.55);
+}
+
+.op-shot.paused span,
+.op-shot.paused strong {
+  color: #ffd166;
+  animation: none;
+}
+
+.op-toolbar .op-shot-pause {
+  font-weight: 800;
+}
+
+.op-toolbar .op-shot-pause.on {
+  background: #ffd166;
+  color: #1b2833;
+}
+
 @keyframes pulse-low {
   50% {
     opacity: 0.55;
@@ -3355,6 +3374,16 @@ button {
 .shot-module.low .shot-core strong {
   color: #ff5a5a;
   animation: pulse-low 0.75s ease infinite;
+}
+
+.shot-module.paused .shot-core {
+  opacity: 0.72;
+}
+
+.shot-module.paused .shot-core small,
+.shot-module.paused .shot-core strong {
+  color: #ffd166;
+  animation: none;
 }
 
 .period-board {

@@ -117,6 +117,8 @@ export interface GameState {
   clockMs: number
   shotClockMs: number
   clockRunning: boolean
+  /** Shot clock ikut jam pertandingan kecuali di-pause sendiri. Data lama tanpa field ini dianggap jalan. */
+  shotClockRunning?: boolean
   possession: TeamId | null
   scoreEvents: ScoreEvent[]
   events: GameEvent[]

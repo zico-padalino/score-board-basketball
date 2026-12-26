@@ -20,6 +20,7 @@ type SyncKey = Pick<
   | 'away'
   | 'period'
   | 'clockRunning'
+  | 'shotClockRunning'
   | 'possession'
   | 'status'
   | 'scoreEvents'
@@ -51,6 +52,7 @@ function keyOf(state: GameState): SyncKey {
     away: state.away,
     period: state.period,
     clockRunning: state.clockRunning,
+    shotClockRunning: state.shotClockRunning !== false,
     possession: state.possession,
     status: state.status,
     scoreEvents: state.scoreEvents,
@@ -80,6 +82,7 @@ export function snapshot(state: GameState): GameState {
     clockMs: state.clockMs,
     shotClockMs: state.shotClockMs,
     clockRunning: state.clockRunning,
+    shotClockRunning: state.shotClockRunning !== false,
     possession: state.possession,
     scoreEvents: state.scoreEvents,
     events: state.events,
@@ -93,26 +96,36 @@ export function snapshot(state: GameState): GameState {
 const MAX_LAG_MS = 1500
 
 /** Kurangi jam yang sedang berjalan sebesar umur pesan (jeda jaringan). */
-function compensate<T extends ClockPayload>(data: T, running: boolean, sentAt?: number): T {
+function compensate<T extends ClockPayload>(
+  data: T,
+  running: boolean,
+  sentAt?: number,
+  shotRunning = true,
+): T {
   if (!running || typeof sentAt !== 'number') return data
   const lag = Math.min(MAX_LAG_MS, Math.max(0, Date.now() - sentAt))
   if (lag === 0) return data
   return {
     ...data,
     clockMs: Math.max(0, data.clockMs - lag),
-    shotClockMs: Math.max(0, data.shotClockMs - lag),
+    shotClockMs: shotRunning ? Math.max(0, data.shotClockMs - lag) : data.shotClockMs,
   }
 }
 
 function applyMessage(msg: SyncMessage | undefined): boolean {
   if (msg?.kind === 'full' && msg.data?.home && msg.data?.away) {
     const { sentAt, ...state } = msg.data
-    useGameStore.setState(compensate(state, state.clockRunning, sentAt))
+    useGameStore.setState(
+      compensate(state, state.clockRunning, sentAt, state.shotClockRunning !== false),
+    )
     return true
   }
   if (msg?.kind === 'clock' && typeof msg.data?.clockMs === 'number') {
     const { sentAt, ...clock } = msg.data
-    useGameStore.setState(compensate(clock, useGameStore.getState().clockRunning, sentAt))
+    const live = useGameStore.getState()
+    useGameStore.setState(
+      compensate(clock, live.clockRunning, sentAt, live.shotClockRunning !== false),
+    )
     return true
   }
   return false
@@ -163,7 +176,7 @@ async function fetchRemoteState(): Promise<GameState | null> {
   if (error || !data?.state?.home || !data?.state?.away) return null
   const state = data.state as GameState
   const savedAt = data.updated_at ? new Date(data.updated_at as string).getTime() : undefined
-  return compensate(state, state.clockRunning, savedAt)
+  return compensate(state, state.clockRunning, savedAt, state.shotClockRunning !== false)
 }
 
 let flushPending: (() => void) | null = null
