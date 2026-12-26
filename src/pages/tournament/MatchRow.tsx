@@ -129,13 +129,12 @@ export function MatchRow({
           : {}),
       })
       if (scoreChanged) {
+        await editMatchScore(match, h, a)
         const store = useGameStore.getState()
-        if (store.match?.id === match.id && store.status !== 'finished') {
+        if (store.match?.id === match.id) {
           store.setTeamScore('home', h)
           store.setTeamScore('away', a)
           flushGameSave()
-        } else {
-          await editMatchScore(match, h, a)
         }
       }
       setEditing(false)

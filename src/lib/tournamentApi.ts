@@ -216,6 +216,23 @@ export async function editMatchScore(match: Match, homeScore: number, awayScore:
     ])
   }
   if (match.status === 'finished') await advanceWinner(match, homeScore, awayScore)
+
+  const { data: games } = await db().from('games').select('id,state')
+  for (const game of games ?? []) {
+    const live = game.state as GameState | null
+    if (live?.match?.id !== match.id) continue
+    const remote = await getMatchState(match.id)
+    if (!remote) continue
+    unwrap(
+      await db()
+        .from('games')
+        .update({
+          state: { ...live, scoreEvents: remote.scoreEvents, playerStats: remote.playerStats },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', game.id),
+    )
+  }
 }
 
 /**

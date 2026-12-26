@@ -4,7 +4,7 @@ import type { GameState, Player, Team } from '../types/game'
 import type { Match, Tournament, TournamentTeam } from '../types/tournament'
 import { blankRoster, resolveSettings } from './tournament'
 import { getMatch, getMatchState, listTeams, saveMatchProgress } from './tournamentApi'
-import { emptyStats } from '../utils/stats'
+import { emptyStats, teamScore } from '../utils/stats'
 import { uid } from '../utils/format'
 
 function rosterFor(team: TournamentTeam, prefix: string): Player[] {
@@ -144,12 +144,26 @@ export async function syncLiveRoster() {
   const state = useGameStore.getState()
   const matchId = state.match?.id
   if (!matchId || state.status === 'setup') return false
-  const next = await applyLatestRoster(state, matchId)
+  const rostered = await applyLatestRoster(state, matchId)
+  const remote = await getMatchState(matchId)
+  let next = rostered
+  if (
+    remote &&
+    (teamScore(remote.scoreEvents, 'home') !== teamScore(rostered.scoreEvents, 'home') ||
+      teamScore(remote.scoreEvents, 'away') !== teamScore(rostered.scoreEvents, 'away'))
+  ) {
+    const remoteAt = remote.scoreEvents.at(-1)?.timestamp ?? 0
+    const localAt = rostered.scoreEvents.at(-1)?.timestamp ?? 0
+    if (remoteAt > localAt) {
+      next = { ...rostered, scoreEvents: remote.scoreEvents, playerStats: remote.playerStats }
+    }
+  }
   if (next === state) return false
   useGameStore.setState({
     home: next.home,
     away: next.away,
     playerStats: next.playerStats,
+    scoreEvents: next.scoreEvents,
   })
   flushGameSave()
   if (state.match) {

@@ -98,6 +98,7 @@ export function OperatorPage() {
   }, [toast])
 
   const [savingResult, setSavingResult] = useState(false)
+  const [scoreEdit, setScoreEdit] = useState<{ teamId: TeamId; value: string } | null>(null)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const [songId, setSongId] = useState(SONGS[0].id)
   const [playingSong, setPlayingSong] = useState<string | null>(null)
@@ -447,18 +448,21 @@ export function OperatorPage() {
   }
 
   const editScore = (teamId: TeamId) => {
-    const team = teamId === 'home' ? state.home : state.away
     const current = teamId === 'home' ? homeScore : awayScore
-    const input = window.prompt(`Skor ${team.name} (sekarang ${current}):`, String(current))
-    if (input === null) return
-    const value = Number.parseInt(input.trim(), 10)
+    setScoreEdit({ teamId, value: String(current) })
+  }
+
+  const applyScoreEdit = () => {
+    if (!scoreEdit) return
+    const team = scoreEdit.teamId === 'home' ? state.home : state.away
+    const value = Number.parseInt(scoreEdit.value.trim(), 10)
     if (!Number.isFinite(value) || value < 0) {
       showToast('Skor harus angka 0 atau lebih', 'err')
       return
     }
-    if (value === current) return
-    state.setTeamScore(teamId, value)
+    state.setTeamScore(scoreEdit.teamId, value)
     showToast(`Skor ${team.shortName} jadi ${value}`, 'warn')
+    setScoreEdit(null)
   }
 
   const renderTeamCol = (teamId: TeamId) => {
@@ -497,6 +501,33 @@ export function OperatorPage() {
             {scoreVal}
           </button>
         </header>
+        {scoreEdit?.teamId === teamId && (
+          <form
+            className="op-score-edit"
+            onSubmit={(e) => {
+              e.preventDefault()
+              applyScoreEdit()
+            }}
+          >
+            <label>
+              Skor {team.name}
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                autoFocus
+                value={scoreEdit.value}
+                onChange={(e) => setScoreEdit({ teamId, value: e.target.value })}
+              />
+            </label>
+            <button type="submit" className="btn btn-sm btn-primary">
+              Simpan
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setScoreEdit(null)}>
+              Batal
+            </button>
+          </form>
+        )}
 
         <div className="op-team-meta">
           <div>
