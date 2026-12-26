@@ -728,15 +728,23 @@ export function OperatorPage() {
                 state.clockRunning ? 'running' : ''
               }`}
               onClick={toggleClock}
-              title="Space: start/pause"
+              title="Space: start/pause waktu pertandingan"
             >
               {formatClock(state.clockMs)}
             </button>
             {shotOn && (
-              <div className={`op-shot ${shotLow ? 'low' : ''} ${shotPaused ? 'paused' : ''}`}>
+              <button
+                type="button"
+                className={`op-shot ${shotLow ? 'low' : ''} ${shotPaused ? 'paused' : ''}`}
+                title="Pause / lanjutkan shot clock"
+                onClick={() => {
+                  state.toggleShotClock()
+                  showToast(shotPaused ? 'Shot clock jalan' : 'Shot clock di-pause', shotPaused ? 'ok' : 'warn')
+                }}
+              >
                 <span>{shotPaused ? 'PAUSE' : 'SHOT'}</span>
                 <strong>{formatShotClock(state.shotClockMs)}</strong>
-              </div>
+              </button>
             )}
           </div>
 
@@ -746,8 +754,21 @@ export function OperatorPage() {
               className={`btn btn-sm op-start ${state.clockRunning ? 'btn-danger' : 'btn-primary'}`}
               onClick={toggleClock}
             >
-              {state.clockRunning ? 'Pause' : 'Start'}
+              {state.clockRunning ? 'Pause waktu' : 'Start waktu'}
             </button>
+            {shotOn && (
+              <button
+                type="button"
+                className={`btn btn-sm op-shot-pause ${shotPaused ? 'on' : ''}`}
+                title="Pause / lanjutkan shot clock tanpa menghentikan waktu pertandingan"
+                onClick={() => {
+                  state.toggleShotClock()
+                  showToast(shotPaused ? 'Shot clock jalan' : 'Shot clock di-pause', shotPaused ? 'ok' : 'warn')
+                }}
+              >
+                {shotPaused ? 'Lanjut shot' : 'Pause shot'}
+              </button>
+            )}
             <button
               type="button"
               className={`btn btn-sm op-shot-toggle ${shotOn ? 'on' : 'off'}`}
@@ -781,17 +802,6 @@ export function OperatorPage() {
                   }}
                 >
                   14
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm op-shot-pause ${shotPaused ? 'on' : ''}`}
-                  title="Pause / lanjutkan shot clock tanpa menghentikan jam pertandingan"
-                  onClick={() => {
-                    state.toggleShotClock()
-                    showToast(shotPaused ? 'Shot clock jalan' : 'Shot clock di-pause', shotPaused ? 'ok' : 'warn')
-                  }}
-                >
-                  {shotPaused ? 'Lanjut shot' : 'Pause shot'}
                 </button>
               </>
             )}
