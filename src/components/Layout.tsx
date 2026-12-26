@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useCountdownVoice } from '../hooks/useCountdownVoice'
 import { useGameClock } from '../hooks/useGameClock'
+import { useRosterSync } from '../hooks/useRosterSync'
 import { useScoreboardSync } from '../hooks/useScoreboardSync'
 import { signOut, useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
@@ -45,6 +46,7 @@ function AdminShell({ email }: { email?: string }) {
 
   useGameClock(true)
   useScoreboardSync('broadcast')
+  useRosterSync()
   useCountdownVoice()
 
   return (

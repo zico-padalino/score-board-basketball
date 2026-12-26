@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { TeamLogo } from '../../components/TeamLogo'
 import { countLines, groupLetters, shufflePlayersIntoTeams } from '../../lib/tournament'
+import { syncLiveRoster } from '../../lib/matchLauncher'
 import { saveTeam } from '../../lib/tournamentApi'
 import type { Player } from '../../types/game'
 import type { Match, Tournament, TournamentTeam } from '../../types/tournament'
@@ -73,7 +74,7 @@ export function ShufflePlayersPanel({
     const msg =
       effectiveMode === 'existing'
         ? `Ganti roster ${teams.length} tim dengan hasil acak ini?` +
-          (hasPlayed ? '\nLaga yang sudah dibuka tetap memakai roster lama.' : '')
+          (hasPlayed ? '\nNama di operator ikut diperbarui.' : '')
         : `Buat ${preview.length} tim baru dengan hasil acak ini?`
     if (!window.confirm(msg)) return
     setBusy(true)
@@ -96,6 +97,7 @@ export function ShufflePlayersPanel({
       )
       setPreview(null)
       reload()
+      void syncLiveRoster().catch(() => undefined)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal menyimpan')
     } finally {

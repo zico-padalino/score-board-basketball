@@ -18,6 +18,7 @@ import {
 } from '../../lib/tournamentApi'
 import type { Match, Tournament, TournamentSettings, TournamentTeam } from '../../types/tournament'
 import { PERIOD_OPTIONS } from '../../types/tournament'
+import { syncLiveRoster } from '../../lib/matchLauncher'
 import { ShufflePlayersPanel } from './ShufflePlayersPanel'
 
 const COLORS = ['#e85d04', '#1d3557', '#2a9d8f', '#c1121f', '#6a4c93', '#f4a261', '#264653', '#8ac926']
@@ -64,6 +65,7 @@ export function TeamsTab({
     try {
       await task()
       reload()
+      void syncLiveRoster().catch(() => undefined)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Terjadi kesalahan')
     } finally {

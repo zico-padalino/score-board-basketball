@@ -1,9 +1,10 @@
 import { flushGameSave } from '../hooks/useScoreboardSync'
 import { useGameStore } from '../store/gameStore'
-import type { Player } from '../types/game'
+import type { GameState, Player } from '../types/game'
 import type { Match, Tournament, TournamentTeam } from '../types/tournament'
 import { blankRoster, resolveSettings } from './tournament'
-import { getMatchState } from './tournamentApi'
+import { getMatch, getMatchState, listTeams, saveMatchProgress } from './tournamentApi'
+import { emptyStats } from '../utils/stats'
 import { uid } from '../utils/format'
 
 function rosterFor(team: TournamentTeam, prefix: string): Player[] {
@@ -13,6 +14,125 @@ function rosterFor(team: TournamentTeam, prefix: string): Player[] {
     id: uid(`${prefix}_p`),
     active: i < 5,
   }))
+}
+
+function isPlaceholder(player: Player) {
+  return /^Pemain \d+$/i.test(player.name.trim())
+}
+
+function playerUsed(state: GameState, playerId: string) {
+  const stats = state.playerStats[playerId]
+  if (
+    stats &&
+    (stats.pts || stats.oreb || stats.dreb || stats.ast || stats.stl || stats.blk || stats.tov || stats.pf)
+  ) {
+    return true
+  }
+  return (
+    state.scoreEvents.some((e) => e.playerId === playerId) ||
+    state.events.some((e) => e.playerId === playerId)
+  )
+}
+
+function sameRoster(a: Player[], b: Player[]) {
+  return (
+    a.length === b.length &&
+    a.every((p, i) => p.name === b[i].name && p.number === b[i].number)
+  )
+}
+
+/**
+ * Samakan roster scoreboard dengan roster turnamen.
+ * ID pemain lama dipertahankan supaya statistik yang sudah tercatat tidak putus.
+ */
+export function mergeRoster(
+  current: Player[],
+  source: Player[],
+  prefix: string,
+  state: GameState,
+): Player[] | null {
+  if (!source.length || sameRoster(current, source)) return null
+
+  const used = new Set<string>()
+  const next: Player[] = source.map((src, i) => {
+    const byIdentity = current.find(
+      (p) => !used.has(p.id) && p.number === src.number && p.name === src.name,
+    )
+    const byIndex = current[i] && !used.has(current[i].id) ? current[i] : undefined
+    const sameLength = current.length === source.length || current.every(isPlaceholder)
+    const keep =
+      byIdentity ??
+      (byIndex && (isPlaceholder(byIndex) || sameLength) ? byIndex : undefined)
+    if (keep) used.add(keep.id)
+    return {
+      id: keep?.id ?? uid(`${prefix}_p`),
+      name: src.name,
+      number: src.number,
+      active: keep?.active ?? i < 5,
+    }
+  })
+
+  for (const player of current) {
+    if (!used.has(player.id) && playerUsed(state, player.id)) next.push(player)
+  }
+
+  if (!next.some((p) => p.active)) {
+    next.forEach((p, i) => {
+      p.active = i < 5
+    })
+  }
+  return next
+}
+
+function withRoster(state: GameState, side: 'home' | 'away', players: Player[]): GameState {
+  const team = state[side]
+  const playerStats = { ...state.playerStats }
+  for (const player of players) {
+    playerStats[player.id] ??= emptyStats(player.id)
+  }
+  return {
+    ...state,
+    [side]: { ...team, players },
+    playerStats,
+  }
+}
+
+/** Ambil roster terbaru dari turnamen dan terapkan ke state laga. */
+export async function applyLatestRoster(state: GameState, matchId: string): Promise<GameState> {
+  const match = await getMatch(matchId)
+  if (!match?.tournament_id) return state
+  const teams = await listTeams(match.tournament_id)
+  const home = teams.find((t) => t.id === match.home_team_id)
+  const away = teams.find((t) => t.id === match.away_team_id)
+  let next = state
+  if (home?.players?.length) {
+    const players = mergeRoster(next.home.players, home.players, 'home', next)
+    if (players) next = withRoster(next, 'home', players)
+  }
+  if (away?.players?.length) {
+    const players = mergeRoster(next.away.players, away.players, 'away', next)
+    if (players) next = withRoster(next, 'away', players)
+  }
+  return next
+}
+
+/** Kalau laga turnamen sedang dibuka, tarik roster terbaru ke scoreboard. */
+export async function syncLiveRoster() {
+  const state = useGameStore.getState()
+  const matchId = state.match?.id
+  if (!matchId || state.status === 'setup') return false
+  const next = await applyLatestRoster(state, matchId)
+  if (next === state) return false
+  useGameStore.setState({
+    home: next.home,
+    away: next.away,
+    playerStats: next.playerStats,
+  })
+  flushGameSave()
+  if (state.match) {
+    await saveMatchProgress(matchId, useGameStore.getState()).catch(() => undefined)
+  }
+  return true
 }
 
 /** True kalau scoreboard sedang memainkan game lain yang belum selesai. */
@@ -38,7 +158,8 @@ export async function openMatchInScoreboard(
   }
 
   if (saved?.home && saved?.away) {
-    useGameStore.setState({ ...saved, match: link })
+    const synced = await applyLatestRoster({ ...saved, match: link }, match.id)
+    useGameStore.setState(synced)
     return
   }
 
