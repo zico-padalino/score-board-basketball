@@ -204,6 +204,12 @@ export function OperatorPage() {
         showToast('Shot clock 14')
         return
       }
+      if (e.key === '6' && shotOn) {
+        e.preventDefault()
+        s.resetShotClock(12_000)
+        showToast('Shot clock 12')
+        return
+      }
       if (e.key === 'z' || e.key === 'Z') {
         s.undoLastScore()
         showToast('Undo skor', 'warn')
@@ -834,6 +840,17 @@ export function OperatorPage() {
                 >
                   14
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-navy"
+                  title="Shot clock 12 · tombol 6"
+                  onClick={() => {
+                    state.resetShotClock(12_000)
+                    showToast('Shot 12')
+                  }}
+                >
+                  12
+                </button>
               </>
             )}
             <div className="op-song">
@@ -1450,10 +1467,10 @@ export function OperatorPage() {
             </div>
 
             <p className="op-hints">
-              Shortcut: <kbd>Space</kbd> jam · <kbd>1</kbd>
+              Shortcut: <kbd>Space</kbd> pause/play · <kbd>1</kbd>
               <kbd>2</kbd>
-              <kbd>3</kbd> skor · <kbd>F</kbd> foul · <kbd>4</kbd>/<kbd>5</kbd>{' '}
-              shot 24/14 · <kbd>Z</kbd> undo
+              <kbd>3</kbd> skor · <kbd>F</kbd> foul · <kbd>4</kbd>/<kbd>5</kbd>/<kbd>6</kbd>{' '}
+              shot 24/14/12 · <kbd>Z</kbd> undo
             </p>
           </section>
 

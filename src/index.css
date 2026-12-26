@@ -2371,7 +2371,7 @@ button {
   }
 
   .op-toolbar-actions {
-    grid-template-columns: 1.2fr 1.2fr 0.8fr 0.8fr 44px;
+    grid-template-columns: 1.1fr 1.1fr 0.7fr 0.7fr 0.7fr 44px;
   }
 
   .op-toolbar:not(.no-shot) .op-shot-toggle,
