@@ -1,6 +1,6 @@
 import { flushGameSave } from '../hooks/useScoreboardSync'
 import { useGameStore } from '../store/gameStore'
-import type { GameState, Player } from '../types/game'
+import type { GameState, Player, Team } from '../types/game'
 import type { Match, Tournament, TournamentTeam } from '../types/tournament'
 import { blankRoster, resolveSettings } from './tournament'
 import { getMatch, getMatchState, listTeams, saveMatchProgress } from './tournamentApi'
@@ -84,6 +84,27 @@ export function mergeRoster(
   return next
 }
 
+function withTeam(state: GameState, side: 'home' | 'away', team: TournamentTeam): GameState {
+  const current = state[side]
+  const shortName = team.short_name || team.name.slice(0, 3).toUpperCase()
+  if (
+    current.name === team.name &&
+    current.shortName === shortName &&
+    current.color === team.color &&
+    current.logo === team.logo
+  ) {
+    return state
+  }
+  const next: Team = {
+    ...current,
+    name: team.name,
+    shortName,
+    color: team.color,
+    logo: team.logo,
+  }
+  return { ...state, [side]: next }
+}
+
 function withRoster(state: GameState, side: 'home' | 'away', players: Player[]): GameState {
   const team = state[side]
   const playerStats = { ...state.playerStats }
@@ -105,6 +126,8 @@ export async function applyLatestRoster(state: GameState, matchId: string): Prom
   const home = teams.find((t) => t.id === match.home_team_id)
   const away = teams.find((t) => t.id === match.away_team_id)
   let next = state
+  if (home) next = withTeam(next, 'home', home)
+  if (away) next = withTeam(next, 'away', away)
   if (home?.players?.length) {
     const players = mergeRoster(next.home.players, home.players, 'home', next)
     if (players) next = withRoster(next, 'home', players)
