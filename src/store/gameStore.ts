@@ -217,6 +217,7 @@ export const useGameStore = create<Store>()(
         set({
           status: 'ready',
           match: payload.match ?? null,
+          matchOpenedAt: Date.now(),
           config,
           home: {
             id: 'home',

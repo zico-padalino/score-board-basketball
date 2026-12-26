@@ -3,6 +3,8 @@ import { useGameStore } from '../store/gameStore'
 import type { GameState, Player, Team } from '../types/game'
 import type { Match, Tournament, TournamentTeam } from '../types/tournament'
 import { blankRoster, resolveSettings } from './tournament'
+import { gameId } from './gameRoom'
+import { supabase } from './supabase'
 import { getMatch, getMatchState, listTeams, saveMatchProgress } from './tournamentApi'
 import { emptyStats, teamScore } from '../utils/stats'
 import { uid } from '../utils/format'
@@ -139,11 +141,20 @@ export async function applyLatestRoster(state: GameState, matchId: string): Prom
   return next
 }
 
+async function courtMovedOn(state: GameState) {
+  if (!supabase || !state.match?.id) return false
+  const { data } = await supabase.from('games').select('state').eq('id', gameId).maybeSingle()
+  const court = data?.state as GameState | undefined
+  if (!court?.match?.id || court.match.id === state.match.id) return false
+  return (court.matchOpenedAt ?? 0) >= (state.matchOpenedAt ?? 0)
+}
+
 /** Kalau laga turnamen sedang dibuka, tarik roster terbaru ke scoreboard. */
 export async function syncLiveRoster() {
   const state = useGameStore.getState()
   const matchId = state.match?.id
   if (!matchId || state.status === 'setup') return false
+  if (await courtMovedOn(state)) return false
   const rostered = await applyLatestRoster(state, matchId)
   const remote = await getMatchState(matchId)
   let next = rostered
@@ -195,7 +206,7 @@ export async function openMatchInScoreboard(
   }
 
   if (saved?.home && saved?.away) {
-    const synced = await applyLatestRoster({ ...saved, match: link }, match.id)
+    const synced = await applyLatestRoster({ ...saved, match: link, matchOpenedAt: Date.now() }, match.id)
     useGameStore.setState(synced)
     return
   }

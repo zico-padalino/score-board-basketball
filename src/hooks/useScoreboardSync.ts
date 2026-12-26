@@ -30,7 +30,9 @@ type SyncKey = Pick<
   | 'clockEditedAt'
 >
 
-type ClockPayload = Pick<GameState, 'clockMs' | 'shotClockMs'>
+type ClockPayload = Pick<GameState, 'clockMs' | 'shotClockMs'> & {
+  matchId?: string | null
+}
 
 /**
  * `full` = state lengkap (setiap perubahan selain jam).
@@ -68,7 +70,20 @@ function isClockOnlyChange(a: SyncKey, b: SyncKey) {
 }
 
 function clockOf(state: GameState): ClockPayload {
-  return { clockMs: state.clockMs, shotClockMs: state.shotClockMs }
+  return { clockMs: state.clockMs, shotClockMs: state.shotClockMs, matchId: state.match?.id ?? null }
+}
+
+function openedAt(state: Pick<GameState, 'matchOpenedAt'> | undefined) {
+  return state?.matchOpenedAt ?? 0
+}
+
+/** Pesan dari perangkat yang masih memegang laga lama tidak boleh mengganti laga yang sedang jalan. */
+function isStaleMatch(incoming: Pick<GameState, 'match' | 'matchOpenedAt'>) {
+  const local = useGameStore.getState()
+  const incomingId = incoming.match?.id ?? null
+  const localId = local.match?.id ?? null
+  if (incomingId === localId) return false
+  return openedAt(incoming) <= openedAt(local)
 }
 
 export function snapshot(state: GameState): GameState {
@@ -89,6 +104,7 @@ export function snapshot(state: GameState): GameState {
     playerStats: state.playerStats,
     createdAt: state.createdAt,
     clockEditedAt: state.clockEditedAt,
+    matchOpenedAt: state.matchOpenedAt,
   }
 }
 
@@ -115,14 +131,16 @@ function compensate<T extends ClockPayload>(
 function applyMessage(msg: SyncMessage | undefined): boolean {
   if (msg?.kind === 'full' && msg.data?.home && msg.data?.away) {
     const { sentAt, ...state } = msg.data
+    if (isStaleMatch(state)) return false
     useGameStore.setState(
       compensate(state, state.clockRunning, sentAt, state.shotClockRunning !== false),
     )
     return true
   }
   if (msg?.kind === 'clock' && typeof msg.data?.clockMs === 'number') {
-    const { sentAt, ...clock } = msg.data
+    const { sentAt, matchId, ...clock } = msg.data
     const live = useGameStore.getState()
+    if (matchId !== undefined && matchId !== (live.match?.id ?? null)) return false
     useGameStore.setState(
       compensate(clock, live.clockRunning, sentAt, live.shotClockRunning !== false),
     )
@@ -151,7 +169,10 @@ function listenRemote(channel: RealtimeChannel, onMessage: (msg: SyncMessage) =>
       onMessage({ kind: 'full', data: payload as GameState & { sentAt?: number } }),
     )
     .on('broadcast', { event: 'clock' }, ({ payload }) =>
-      onMessage({ kind: 'clock', data: payload as ClockPayload & { sentAt?: number } }),
+      onMessage({
+        kind: 'clock',
+        data: payload as ClockPayload & { sentAt?: number },
+      }),
     )
     .on('broadcast', { event: 'sound' }, ({ payload }) =>
       onMessage({ kind: 'sound', data: payload as SoundMessage }),
@@ -290,18 +311,34 @@ function broadcast(bc: BroadcastChannel | null, channel?: RealtimeChannel) {
     window.clearTimeout(saveTimer)
     saveTimer = undefined
     if (!supabase || !hydrated) return
-    const state = useGameStore.getState()
-    supabase
+    void supabase
       .from(TABLE)
-      .upsert({
-        id: gameId,
-        state: snapshot(state),
-        updated_at: new Date().toISOString(),
+      .select('state')
+      .eq('id', gameId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const court = data?.state as GameState | undefined
+        const latest = useGameStore.getState()
+        if (
+          court?.home &&
+          court.match?.id !== latest.match?.id &&
+          openedAt(court) >= openedAt(latest)
+        ) {
+          applyRemote({ kind: 'full', data: court })
+          return
+        }
+        saveMatch(latest)
+        return supabase!
+          .from(TABLE)
+          .upsert({
+            id: gameId,
+            state: snapshot(latest),
+            updated_at: new Date().toISOString(),
+          })
+          .then(({ error }) => {
+            if (error) console.warn('Gagal menyimpan game ke Supabase:', error.message)
+          })
       })
-      .then(({ error }) => {
-        if (error) console.warn('Gagal menyimpan game ke Supabase:', error.message)
-      })
-    saveMatch(state)
   }
   flushPending = save
 
@@ -367,7 +404,9 @@ function broadcast(bc: BroadcastChannel | null, channel?: RealtimeChannel) {
   if (supabase) {
     void fetchRemoteState().then((state) => {
       if (disposed || hydrated) return
-      if (state) applyRemote({ kind: 'full', data: state })
+      if (state && openedAt(state) >= openedAt(useGameStore.getState())) {
+        applyRemote({ kind: 'full', data: state })
+      }
       hydrated = true
       if (!state) {
         save()

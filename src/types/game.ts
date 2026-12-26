@@ -126,6 +126,8 @@ export interface GameState {
   createdAt: number
   /** Waktu jam/shot clock terakhir diubah manual; dikirim sebagai state penuh ke semua perangkat. */
   clockEditedAt?: number
+  /** Kapan laga ini dibuka di scoreboard. Dipakai supaya perangkat lama tidak mengembalikan laga sebelumnya. */
+  matchOpenedAt?: number
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
